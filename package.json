@@ -78,6 +78,8 @@
   "overrides": {
     "js-yaml": "^4.3.0",
     "@babel/core": "^7.29.1",
-    "typescript": "$typescript"
+    "typescript": "$typescript",
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.10"
   }
 }
