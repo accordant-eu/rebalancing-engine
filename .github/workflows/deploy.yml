@@ -48,23 +48,25 @@ jobs:
           tags: tag:ci
           ping: ${{ vars.DEPLOY_TAILNET_HOST }}
 
+      # This repo's own key; the server locks it to one deploy script, which takes only the ref
+      # (main, a version tag v1.2.3 or a commit id) and runs the same fetch, checkout, build, up
+      # and web/dist copy as before. Anything else is refused.
       - name: Deploy to server
-        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
-        with:
-          host: ${{ vars.DEPLOY_TAILNET_HOST }}
-          username: ${{ secrets.DEPLOY_USER }}
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script: |
-            set -e
-            cd /srv/rebalancing-engine
-            git fetch origin
-            git checkout ${{ github.event.inputs.ref || 'main' }}
-            git pull origin ${{ github.event.inputs.ref || 'main' }} 2>/dev/null || true
-            docker compose build
-            docker compose up -d --force-recreate
-            # Extract built frontend from image to host path for nginx
-            docker cp rebalancing-engine:/app/web/dist/. ./web/dist/
-            echo "Deployed: $(git rev-parse --short HEAD)"
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_TAILNET_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_REF: ${{ github.event.inputs.ref || 'main' }}
+          # The server's public host key, pinned so the deploy refuses an impostor host.
+          HOST_KEY: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGKkQP4JaM916eOk2bzG04tWyw08Me1iyuMMEVjS0PHm
+        run: |
+          set -euo pipefail
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s %s\n' "$DEPLOY_HOST" "$HOST_KEY" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "$DEPLOY_REF"
+          rm -f ~/.ssh/deploy_key
 
       - name: Create GitHub Release
         env:
